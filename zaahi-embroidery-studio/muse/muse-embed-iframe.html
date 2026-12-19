@@ -1,0 +1,21 @@
+<!-- Zaahi Embroidery Studio · Muse embed (Object > Insert HTML).
+     Shows the studio page in a frame that sizes itself. Nothing here touches
+     the rest of the Muse page. -->
+<div id="zes-frame-wrap" style="width:100%;max-width:1440px;margin:0 auto;">
+  <iframe id="zes-frame" src="https://www.zaahistudios.com/embroidery-studio/"
+          title="Zaahi Embroidery Studio" loading="lazy"
+          allow="clipboard-write"
+          style="display:block;width:100%;height:860px;border:0;border-radius:14px;background:#0d0e11;"></iframe>
+</div>
+<script>
+(function () {
+  var f = document.getElementById('zes-frame');
+  if (!f || f.__zes) return; f.__zes = true;
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://www.zaahistudios.com' && e.origin !== 'https://zaahistudios.com') return;
+    if (e.source !== f.contentWindow || !e.data || e.data.type !== 'zes:height') return;
+    var h = Math.max(640, Math.min(4000, parseInt(e.data.height, 10) || 860));
+    f.style.height = h + 'px';
+  });
+})();
+</script>

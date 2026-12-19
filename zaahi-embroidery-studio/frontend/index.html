@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embroidery Studio · Zaahi Studios</title>
+<meta name="description" content="Upload a logo and turn it into a validated Brother SE600 PES embroidery file. Real stitch generation, thread matching and fabric previews by Zaahi Studios.">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://www.zaahistudios.com/embroidery-studio/">
+<style>
+  html, body { margin: 0; background: #0d0e11; }
+  .zes-page { padding: 0; }
+  #zaahi-embroidery-studio { height: 100vh; height: 100dvh; }
+  .zes-embedded #zaahi-embroidery-studio { height: 860px; }
+  @media (max-width: 940px) { #zaahi-embroidery-studio, .zes-embedded #zaahi-embroidery-studio { height: auto; } }
+  noscript { display: block; color: #eee; font: 15px/1.5 sans-serif; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="zes-page">
+  <!-- data-api: the address of your deployed backend (see INSTALL.md, step 2) -->
+  <div id="zaahi-embroidery-studio" data-api="https://YOUR-BACKEND-ADDRESS"></div>
+  <noscript>The Embroidery Studio needs JavaScript enabled.</noscript>
+</div>
+<script>
+  /* When this page is shown inside an iframe (Muse embed), report its height
+     to the parent page so the frame grows with the content. */
+  (function () {
+    if (window.parent === window) return;
+    document.documentElement.classList.add('zes-embedded');
+    function send() {
+      var h = document.documentElement.scrollHeight;
+      window.parent.postMessage({ type: 'zes:height', height: h }, '*');
+    }
+    if (window.ResizeObserver) new ResizeObserver(send).observe(document.body);
+    window.addEventListener('load', send);
+  })();
+</script>
+<script src="app.js?v=1.0.0" defer></script>
+</body>
+</html>

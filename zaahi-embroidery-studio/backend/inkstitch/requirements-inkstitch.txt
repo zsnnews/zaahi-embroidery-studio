@@ -1,0 +1,19 @@
+# Ink/Stitch v3.3.0 runtime dependencies for headless command-line use.
+# (inkex is installed separately with --no-deps to skip the GTK/PyGObject GUI stack.)
+pystitch==1.0.1
+networkx==3.7
+shapely==2.2.0
+lxml==6.2.1
+platformdirs==4.16.0
+numpy==2.5.5
+jinja2==3.1.6
+colormath2==3.0.3
+flask==3.1.3
+fonttools==4.69.1
+trimesh==5.2.5
+xxhash==4.1.0
+diskcache==5.6.4
+pillow==13.0.0
+tinycss2==1.5.1
+cssselect==1.6.0
+scour==0.38.2

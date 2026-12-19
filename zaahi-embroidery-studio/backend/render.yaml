@@ -1,0 +1,20 @@
+# Render Blueprint: New > Blueprint, pick the repo, Render reads this file.
+services:
+  - type: web
+    name: zaahi-embroidery-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /api/v1/health
+    disk:
+      name: zes-data
+      mountPath: /data
+      sizeGB: 2
+    envVars:
+      - key: ZES_SECRET_KEY
+        generateValue: true
+      - key: ZES_ALLOWED_ORIGINS
+        value: https://www.zaahistudios.com,https://zaahistudios.com
+      - key: ZES_ACCESS_CODES
+        sync: false
