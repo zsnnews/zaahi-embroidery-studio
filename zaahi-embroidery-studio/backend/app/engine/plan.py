@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import copy
 
-from shapely.geometry import Polygon, MultiPolygon
-from shapely import affinity
+import numpy as np
+from shapely.geometry import LineString, MultiPolygon, Polygon
+from shapely.ops import unary_union
 
 from .threads import thread_by_hex
 
@@ -55,6 +56,30 @@ def auto_kind(obj: dict, scale: float) -> str:
     if p90 <= 7.0 and 0.55 <= band <= 1.7:
         return "satin"
     return "fill"
+
+
+def satin_fits(region, branches, pull_comp: float = 0.2) -> bool:
+    """Would satin columns along the skeleton stay inside the shape and cover it?
+
+    Satin uses one width per column (Ink/Stitch). On shapes with serifs,
+    flares or blocky corners the skeleton branches point into the corners and
+    the columns spill outside the outline or leave gaps. Those shapes are
+    sewn better, and at their true size, as tatami fill.
+    """
+    if region.is_empty or region.area <= 0 or not branches:
+        return False
+    cols = []
+    for b in branches:
+        if len(b["points"]) < 2:
+            continue
+        w = float(np.median(b["widths"])) if b["widths"] else 1.0
+        cols.append(LineString(b["points"]).buffer(w / 2 + pull_comp / 2, cap_style=2, join_style=2))
+    if not cols:
+        return False
+    fp = unary_union(cols)
+    overflow = fp.difference(region.buffer(0.3)).area / region.area
+    gaps = region.difference(fp.buffer(0.2)).area / region.area
+    return overflow <= 0.06 and gaps <= 0.12
 
 
 def design_transform(project: dict):
@@ -123,10 +148,15 @@ def build_plan(project: dict) -> dict:
                 "widths": [w * scale for w in b["widths"]],
                 "closed": b["closed"],
             })
+        region = _poly_mm(o["polygons"], scale, cx, cy)
+        if kind == "auto" and resolved == "satin" and not satin_fits(region, branches):
+            resolved = "fill"
+            settings = copy.deepcopy(DEFAULTS["fill"])
+            settings.update({k: v for k, v in clamp_settings(edits.get("settings", {})).items() if k in settings})
         plan_objects.append({
             "id": oid, "name": edits.get("name") or o["name"], "kind": resolved, "auto": kind == "auto",
             "settings": settings, "thread": thread_for(project, o),
-            "region": _poly_mm(o["polygons"], scale, cx, cy), "branches": branches,
+            "region": region, "branches": branches,
             "width_median_mm": o["metrics"]["width_median_px"] * scale,
         })
     return {"scale": scale, "width_mm": wmm, "height_mm": hmm, "objects": plan_objects}

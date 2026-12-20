@@ -22,7 +22,7 @@ from .config import TIERS, settings
 from .engine import digitize as run_digitize, export, inkstitch_engine
 from .engine.analyze import analyze
 from .engine.ingest import ArtworkError, rasterize, sniff_kind
-from .engine.plan import DEFAULTS, KINDS, auto_kind, clamp_settings, design_transform
+from .engine.plan import DEFAULTS, KINDS, auto_kind, build_plan, clamp_settings, design_transform
 from .engine.threads import public_palette, thread_by_hex
 from .security import (check_project_token, issue_tier_token, job_slot, limiter, new_project_token,
                        tier_from_request)
@@ -78,11 +78,13 @@ def _inputs_digest(st: dict) -> str:
 
 def _public_objects(st: dict) -> list:
     scale, *_ = design_transform(st)
+    # Same stitch-type decisions the engine will make (incl. the satin-fit check).
+    planned = {p["id"]: p["kind"] for p in build_plan(st)["objects"]}
     out = []
     for o in st["analysis"]["objects"]:
         e = st.get("edits", {}).get(o["id"], {})
         kind = e.get("kind") or "auto"
-        resolved = auto_kind(o, scale) if kind == "auto" else kind
+        resolved = planned.get(o["id"]) or (auto_kind(o, scale) if kind == "auto" else kind)
         s = dict(DEFAULTS[resolved])
         s.update({k: v for k, v in clamp_settings(e.get("settings", {})).items() if k in s})
         thread = thread_by_hex(e["thread_hex"]) if e.get("thread_hex") else next(

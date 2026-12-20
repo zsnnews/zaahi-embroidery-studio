@@ -55,7 +55,8 @@ def test_full_flow_and_access_control():
     assert c.patch(f"/api/v1/projects/{pid}/objects/{oid}", json={"kind": "applique"}, headers=H).status_code == 403
     r = c.post(f"/api/v1/projects/{pid}/digitize", headers=H).json()
     assert r["validation"]["valid"], r["validation"]
-    assert 75 < r["stats"]["width_mm"] <= 81
+    sc = r["validation"]["size_check"]
+    assert sc["status"] == "PASS" and abs(sc["actual_width_mm"] - 80) <= 0.5, sc
     pes = c.get(f"/api/v1/projects/{pid}/export/pes", headers=H)
     assert pes.status_code == 200 and pes.content[:4] == b"#PES"
     # Change after digitize -> export blocked until re-digitized
@@ -104,3 +105,33 @@ def test_jpg_and_pdf_upload():
     r = c.post("/api/v1/projects", files={"file": ("logo.pdf", data)})
     assert r.status_code == 201, r.text
     assert len(r.json()["objects"]) >= 2
+
+
+def test_size_lock_and_machine_view():
+    """Requested size must equal the machine-read PES size (the SE600 50% bug guard)."""
+    from app.engine import machine_check
+    p = upload("badge.png")
+    pid, H = p["project_id"], {"Authorization": f"Bearer {p['token']}"}
+    for w in (20, 44):
+        c.patch(f"/api/v1/projects/{pid}/design", json={"width_mm": w}, headers=H)
+        r = c.post(f"/api/v1/projects/{pid}/digitize", headers=H).json()
+        assert r["validation"]["valid"], r["validation"]["errors"]
+        pes = c.get(f"/api/v1/projects/{pid}/export/pes", headers=H).content
+        mv = machine_check.read(pes)
+        assert abs(mv["width_mm"] - w) <= 0.5 and mv["ended"]
+        assert abs(mv["header_w_mm"] - mv["width_mm"]) <= 0.3
+        assert abs(mv["center_mm"][0]) <= 0.5 and abs(mv["center_mm"][1]) <= 0.5
+
+
+def test_half_size_file_fails_verification():
+    """A PES whose stitches are half the requested size must not pass."""
+    import pyembroidery as pe
+    from app.engine import export
+    pat = pe.EmbPattern()
+    pat.add_thread(pe.EmbThread())
+    for x, y in ((-110, -110), (110, -110), (110, 110), (-110, 110), (-110, -110)):
+        pat.add_stitch_absolute(pe.STITCH, x, y)
+    pat.add_command(pe.END)
+    v = export.validate_pes(export.write_pes(pat), requested={"width_mm": 44.0, "height_mm": 44.4, "controlling": "width"})
+    assert not v["valid"] and v["size_check"]["status"] == "FAIL"
+    assert v["size_check"]["actual_width_mm"] == 22.0

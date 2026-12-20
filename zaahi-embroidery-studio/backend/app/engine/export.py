@@ -52,8 +52,29 @@ def read_pes(data: bytes):
         return pe.read(path)
 
 
-def validate_pes(data: bytes, profile=SE600) -> dict:
-    """Re-read the written file and check it against the machine profile."""
+def size_tolerances(requested: dict):
+    """Allowed difference between requested and actual stitched size (mm).
+
+    The dimension the customer typed is held to +-0.5 mm (the size lock
+    regenerates stitches until it fits). The other dimension follows the
+    artwork's proportions; stitching can differ slightly from the art (a thin
+    line is sewn on its center, very sharp tips round off), so it allows
+    +-0.5 mm or 5 %, whichever is larger. A 50 % size error always fails.
+    """
+    tol = {}
+    for k in ("width", "height"):
+        r = requested[f"{k}_mm"]
+        tol[k] = 0.5 if requested.get("controlling") == k else max(0.5, 0.05 * r)
+    return tol
+
+
+def validate_pes(data: bytes, profile=SE600, requested: dict | None = None) -> dict:
+    """Re-read the written file and check it against the machine profile.
+
+    requested = {"width_mm", "height_mm", "controlling": "width"|"height"} adds
+    the size verification (requested vs. actual machine-read stitch size).
+    """
+    from . import machine_check
     errors, warnings, checks = [], [], []
 
     def check(ok, label, detail="", warn=False):
@@ -100,12 +121,46 @@ def validate_pes(data: bytes, profile=SE600) -> dict:
           f"{len(pat.threadlist)} threads, {changes} changes")
     ends = [c for _, _, c in _commands(pat)][-1:] == [pe.END]
     check(ends, "File ends with an END command")
+    # --- machine-view verification: read the PEC stitch stream independently ---
+    mv = None
+    try:
+        mv = machine_check.read(data)
+    except machine_check.PecError as e:
+        check(False, "Machine reads the stitch data", str(e))
+    if mv:
+        check(mv["ended"], "Machine reads the stitch data to the end",
+              f"{mv['stitches']} stitches, {mv['jumps']} jumps, {mv['color_changes']} color changes")
+        check(mv["stitches"] == len(stitches), "Machine-read stitch count matches the design",
+              f"{mv['stitches']} vs {len(stitches)}")
+        check(abs(mv["header_w_mm"] - mv["width_mm"]) <= 0.3 and abs(mv["header_h_mm"] - mv["height_mm"]) <= 0.3,
+              "Stored size matches the stitch data",
+              f"header {mv['header_w_mm']:.1f} x {mv['header_h_mm']:.1f} mm, stitches {mv['width_mm']:.1f} x {mv['height_mm']:.1f} mm")
+        check(abs(mv["center_mm"][0]) <= 0.5 and abs(mv["center_mm"][1]) <= 0.5, "Design centered in the hoop",
+              f"center offset {mv['center_mm'][0]:+.1f}, {mv['center_mm'][1]:+.1f} mm")
+        check(max(abs(mv["min_x_mm"]), abs(mv["max_x_mm"]), abs(mv["min_y_mm"]), abs(mv["max_y_mm"])) <= fw / 2 + 0.05,
+              "All machine-read stitches inside the 100 x 100 mm field",
+              f"x {mv['min_x_mm']:.1f} to {mv['max_x_mm']:.1f}, y {mv['min_y_mm']:.1f} to {mv['max_y_mm']:.1f} mm")
+    size_check = None
+    if mv and requested:
+        tol = size_tolerances(requested)
+        dw = mv["width_mm"] - requested["width_mm"]
+        dh = mv["height_mm"] - requested["height_mm"]
+        ok = abs(dw) <= tol["width"] and abs(dh) <= tol["height"]
+        size_check = {"requested_width_mm": round(requested["width_mm"], 1), "requested_height_mm": round(requested["height_mm"], 1),
+                      "actual_width_mm": round(mv["width_mm"], 1), "actual_height_mm": round(mv["height_mm"], 1),
+                      "width_diff_mm": round(dw, 1), "height_diff_mm": round(dh, 1),
+                      "tolerance_mm": {k: round(v, 1) for k, v in tol.items()},
+                      "controlling": requested.get("controlling"), "status": "PASS" if ok else "FAIL"}
+        check(ok, "Exported size matches requested size",
+              f"requested {requested['width_mm']:.1f} x {requested['height_mm']:.1f} mm, "
+              f"PES {mv['width_mm']:.1f} x {mv['height_mm']:.1f} mm")
     check(short <= max(20, 0.03 * len(stitches)), "Few very short stitches (< 0.3 mm)", f"{short} short", warn=True)
     area_cm2 = max(0.01, w_mm * h_mm / 100.0)
     check(len(stitches) / area_cm2 < 1600, "Overall density reasonable",
           f"{len(stitches) / area_cm2:.0f} stitches per cm² of bounding box", warn=True)
     return {"valid": not errors, "errors": errors, "warnings": warnings, "checks": checks,
-            "pattern": pat, "dims_mm": [round(w_mm, 1), round(h_mm, 1)]}
+            "pattern": pat, "dims_mm": [round(w_mm, 1), round(h_mm, 1)],
+            "machine_view": mv, "size_check": size_check}
 
 
 def stats(pat, blocks, profile=SE600) -> dict:
