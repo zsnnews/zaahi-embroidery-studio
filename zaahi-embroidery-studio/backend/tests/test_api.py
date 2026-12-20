@@ -120,7 +120,8 @@ def test_size_lock_and_machine_view():
         mv = machine_check.read(pes)
         assert abs(mv["width_mm"] - w) <= 0.5 and mv["ended"]
         assert abs(mv["header_w_mm"] - mv["width_mm"]) <= 0.3
-        assert abs(mv["center_mm"][0]) <= 0.5 and abs(mv["center_mm"][1]) <= 0.5
+        # Brother origin: stream starts at the top-left corner, no negative coordinates
+        assert abs(mv["min_x_mm"]) <= 0.05 and abs(mv["min_y_mm"]) <= 0.05
 
 
 def test_half_size_file_fails_verification():
@@ -135,3 +136,19 @@ def test_half_size_file_fails_verification():
     v = export.validate_pes(export.write_pes(pat), requested={"width_mm": 44.0, "height_mm": 44.4, "controlling": "width"})
     assert not v["valid"] and v["size_check"]["status"] == "FAIL"
     assert v["size_check"]["actual_width_mm"] == 22.0
+
+
+def test_centered_origin_file_is_rejected():
+    """The exact defect seen on the SE600: stitch stream centered on its start point."""
+    import pyembroidery as pe, tempfile, os
+    from app.engine import export
+    pat = pe.EmbPattern(); pat.add_thread(pe.EmbThread())
+    for x, y in ((-200, -200), (200, -200), (200, 200), (-200, 200), (-200, -200)):
+        pat.add_stitch_absolute(pe.STITCH, x, y)
+    pat.add_command(pe.END)
+    with tempfile.TemporaryDirectory() as td:
+        fp = os.path.join(td, "bad.pes"); pe.write_pes(pat, fp, {"version": 6}); bad = open(fp, "rb").read()
+    v = export.validate_pes(bad, requested={"width_mm": 40, "height_mm": 40, "controlling": "width"})
+    assert not v["valid"] and any("top-left" in e for e in v["errors"])
+    good = export.validate_pes(export.write_pes(pat), requested={"width_mm": 40, "height_mm": 40, "controlling": "width"})
+    assert good["valid"], good["errors"]

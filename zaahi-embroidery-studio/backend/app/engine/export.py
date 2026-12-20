@@ -34,14 +34,35 @@ def center_pattern(pat):
     return pat
 
 
+def origin_top_left(pat):
+    """Move the design so its stitch bounding box starts at (0, 0).
+
+    ROOT CAUSE of the SE600 half-size bug: the PEC stitch stream is relative
+    to the point where stitching starts (0, 0). Brother files (e.g. a working
+    PE-Design file) put that origin at the design's top-left corner, so every
+    coordinate is positive. pyembroidery encodes from wherever the pattern's
+    (0, 0) is; the studio had centered the design on (0, 0), so half of the
+    coordinates were negative. The SE600 keeps only the positive quadrant:
+    half the width, half the height, drawn in the top-left of the red box.
+    """
+    minx, miny, _, _ = pat.bounds()
+    pat.translate(-minx, -miny)
+    return pat
+
+
 def write_pes(pat, profile=SE600) -> bytes:
     max_units = int(profile["max_stitch_mm"] * 10)
+    pat = pat.copy()
+    origin_top_left(pat)
     with tempfile.TemporaryDirectory(prefix="zes_pes_") as td:
         path = os.path.join(td, "design.pes")
         pe.write_pes(pat, path, {"version": profile["pes_version"], "max_stitch": max_units,
                                  "max_jump": max_units, "trims": True})
         with open(path, "rb") as f:
-            return f.read()
+            data = f.read()
+    # Brother machines read size/placement from the PES block too: center it.
+    from . import machine_check
+    return machine_check.center_pes_section(data)
 
 
 def read_pes(data: bytes):
@@ -102,8 +123,9 @@ def validate_pes(data: bytes, profile=SE600, requested: dict | None = None) -> d
     check(w_mm <= fw + 0.05 and h_mm <= fh + 0.05, "Fits the 4 x 4 in (100 x 100 mm) field",
           f"{w_mm:.1f} x {h_mm:.1f} mm")
     half = fw * 5 + 0.5
-    inside = all(-half <= x <= half and -half <= y <= half for x, y, _ in pat.stitches)
-    check(inside, "All coordinates inside the hoop when centered")
+    cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
+    inside = all(-half <= x - cx <= half and -half <= y - cy <= half for x, y, _ in pat.stitches)
+    check(inside, "All stitches inside the 100 x 100 mm hoop when centered")
 
     longest, prev, short = 0.0, None, 0
     for x, y, c in _commands(pat):
@@ -135,11 +157,23 @@ def validate_pes(data: bytes, profile=SE600, requested: dict | None = None) -> d
         check(abs(mv["header_w_mm"] - mv["width_mm"]) <= 0.3 and abs(mv["header_h_mm"] - mv["height_mm"]) <= 0.3,
               "Stored size matches the stitch data",
               f"header {mv['header_w_mm']:.1f} x {mv['header_h_mm']:.1f} mm, stitches {mv['width_mm']:.1f} x {mv['height_mm']:.1f} mm")
-        check(abs(mv["center_mm"][0]) <= 0.5 and abs(mv["center_mm"][1]) <= 0.5, "Design centered in the hoop",
-              f"center offset {mv['center_mm'][0]:+.1f}, {mv['center_mm'][1]:+.1f} mm")
-        check(max(abs(mv["min_x_mm"]), abs(mv["max_x_mm"]), abs(mv["min_y_mm"]), abs(mv["max_y_mm"])) <= fw / 2 + 0.05,
-              "All machine-read stitches inside the 100 x 100 mm field",
+        ps = machine_check.read_pes_section(data) if data[:8] == b"#PES0060" else None
+        if data[:8] == b"#PES0060":
+            check(ps is not None, "PES design block present")
+        if ps:
+            ok_ps = (abs(ps["width_mm"] - mv["width_mm"]) <= 0.3 and abs(ps["height_mm"] - mv["height_mm"]) <= 0.3
+                     and abs(ps["center_mm"][0]) <= 0.5 and abs(ps["center_mm"][1]) <= 0.5
+                     and ps["extents"][2] - ps["extents"][0] == ps["size"][0] and ps["extents"][2] > ps["extents"][0])
+            check(ok_ps, "PES design block centered with the same size (used by the SE600 edit screen)",
+                  f"{ps['width_mm']:.1f} x {ps['height_mm']:.1f} mm, center {ps['center_mm'][0]:+.1f}, {ps['center_mm'][1]:+.1f}, "
+                  f"extents {ps['extents'][0]}..{ps['extents'][2]}")
+        # The SE600 only keeps stitches at or right/below the stream origin.
+        check(abs(mv["min_x_mm"]) <= 0.05 and abs(mv["min_y_mm"]) <= 0.05,
+              "Stitch data starts at the design's top-left corner (Brother origin; prevents half-size/clipping)",
               f"x {mv['min_x_mm']:.1f} to {mv['max_x_mm']:.1f}, y {mv['min_y_mm']:.1f} to {mv['max_y_mm']:.1f} mm")
+        check(mv["width_mm"] <= fw + 0.05 and mv["height_mm"] <= fh + 0.05,
+              "Machine-read design fits the 100 x 100 mm field",
+              f"{mv['width_mm']:.1f} x {mv['height_mm']:.1f} mm")
     size_check = None
     if mv and requested:
         tol = size_tolerances(requested)

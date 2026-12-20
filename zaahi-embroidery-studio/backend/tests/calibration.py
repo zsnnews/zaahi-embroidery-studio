@@ -53,7 +53,22 @@ for name, fn, mm in tests:
            "machine_read_mm": [mv["width_mm"], mv["height_mm"]], "stored_header_mm": [mv["header_w_mm"], mv["header_h_mm"]],
            "x_range_mm": [mv["min_x_mm"], mv["max_x_mm"]], "y_range_mm": [mv["min_y_mm"], mv["max_y_mm"]],
            "center_mm": mv["center_mm"], "stitches": mv["stitches"], "jumps": mv["jumps"], "trim_codes": mv["trims"],
+           "pes_block": {k: machine_check.read_pes_section(r["pes"])[k] for k in ("extents", "translate", "offset", "size", "center_mm")},
            "size_check": sc["status"], "valid": r["validation"]["valid"], "errors": r["validation"]["errors"]}
     report.append(row)
     print(json.dumps(row))
+# Fallback diagnostic: the same 40 mm square written as a PEC-only PES (no PES
+# design block). If the SE600 shows this one at 40 mm but not TEST-B, the
+# machine is still misreading the PES design block.
+import pyembroidery as pe, tempfile
+pat = export.read_pes(open(os.path.join(out, "TEST-B-40mm-square.pes"), "rb").read())
+with tempfile.TemporaryDirectory() as td:
+    fp = os.path.join(td, "x.pes")
+    pe.write_pes(pat, fp, {"truncated": True, "version": 6})
+    data = open(fp, "rb").read()
+open(os.path.join(out, "TEST-E-40mm-square-PEC-only.pes"), "wb").write(data)
+mv = machine_check.read(data)
+report.append({"file": "TEST-E-40mm-square-PEC-only.pes", "machine_read_mm": [mv["width_mm"], mv["height_mm"]],
+               "note": "PEC-only fallback, no PES design block"})
+print(json.dumps(report[-1]))
 json.dump(report, open(os.path.join(out, "calibration-report.json"), "w"), indent=2)

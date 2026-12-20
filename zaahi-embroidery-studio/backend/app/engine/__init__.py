@@ -66,6 +66,7 @@ def digitize(project: dict, cfg: dict) -> dict:
     pes = export.write_pes(pat)
     validation = export.validate_pes(pes, requested=requested)
     final = validation.pop("pattern", None) or pat
+    export.center_pattern(final)  # file is top-left based; previews/renders are centered
     if size_error and size_error not in validation["errors"]:
         validation["errors"].insert(0, size_error)
         validation["valid"] = False
