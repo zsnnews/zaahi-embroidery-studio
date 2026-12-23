@@ -25,7 +25,7 @@ DEFAULTS = {
 }
 
 LIMITS = {
-    "angle": (-180, 180), "density_mm": (0.25, 3.0), "stitch_length_mm": (1.0, 7.0),
+    "angle": (-180, 180), "density_mm": (0.20, 3.0), "stitch_length_mm": (1.0, 7.0),
     "pull_comp_mm": (0.0, 1.0), "repeats": (1, 3), "width_mm": (0.8, 6.0),
     "border_width_mm": (1.5, 6.0), "tackdown_inset_mm": (0.2, 2.0),
 }
