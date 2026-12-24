@@ -16,7 +16,7 @@ SE600 = {
     "field_mm": [100.0, 100.0],          # 4 x 4 in hoop
     "max_stitch_mm": 12.1,               # longer stitches are split by the writer
     "max_speed_spm": 710,
-    "planning_speed_spm": 600,           # realistic average for time estimates
+    "planning_speed_spm": 360,           # matches the SE600 on-screen time (measured: 1,814 st = 5 min)
     "has_thread_trimmer": False,         # SE600 has no automatic trimmer
     "pes_version": 6,
 }
@@ -218,8 +218,17 @@ def stats(pat, blocks, profile=SE600) -> dict:
             prev = (x, y)
     minx, miny, maxx, maxy = pat.bounds()
     changes = len(per_block) - 1
-    sew_min = n_st / profile["planning_speed_spm"]
-    total_min = sew_min + changes * 0.75 + long_jumps * 0.05
+    # The SE600 counts every needle movement record (stitches + jumps/trims)
+    # and times the design from that count.
+    machine_count = n_st + n_jump
+    try:
+        from . import machine_check
+        mv = machine_check.read(write_pes(pat, profile))
+        machine_count = mv["stitches"] + mv["jumps"] + mv["trims"]
+    except Exception:
+        pass
+    sew_min = machine_count / profile["planning_speed_spm"]
+    total_min = sew_min + changes * 0.75
     threads = []
     for i, t in enumerate(pat.threadlist):
         b = blocks[i] if i < len(blocks) else {}
@@ -227,14 +236,14 @@ def stats(pat, blocks, profile=SE600) -> dict:
                         "catalog": str(t.catalog_number or ""), "label": b.get("label", ""),
                         "objects": b.get("objects", []), "stitches": per_block[i] if i < len(per_block) else 0})
     return {
-        "stitch_count": n_st, "jump_count": n_jump, "trim_count": n_trim, "color_changes": changes,
+        "stitch_count": n_st, "machine_stitch_count": machine_count, "jump_count": n_jump, "trim_count": n_trim, "color_changes": changes,
         "manual_trims_estimate": long_jumps,
         "width_mm": round((maxx - minx) / 10, 1), "height_mm": round((maxy - miny) / 10, 1),
         "width_in": round((maxx - minx) / 254, 2), "height_in": round((maxy - miny) / 254, 2),
         "threads": threads,
         "time_estimate_min": round(total_min, 1),
-        "time_basis": (f"{profile['planning_speed_spm']} stitches/min average (SE600 max {profile['max_speed_spm']}), "
-                       "45 s per color change, 3 s per long jump"),
+        "time_basis": (f"{profile['planning_speed_spm']} stitches/min, the rate the SE600 uses for its own time display, "
+                       "45 s per color change"),
     }
 
 
