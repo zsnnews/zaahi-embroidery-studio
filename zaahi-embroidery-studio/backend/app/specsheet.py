@@ -1,3 +1,4 @@
+
 """Production specification sheet (PDF) for a validated design."""
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def build(project: dict, result: dict, render_png: bytes) -> bytes:
         ["Machine", "Brother SE600 (4 x 4 in field)"],
         ["File format", "PES (Brother), version 6"],
         ["Design size", f"{st['width_mm']} x {st['height_mm']} mm ({st['width_in']} x {st['height_in']} in)"],
-        ["Stitch count", f"{st['stitch_count']:,}"],
+        ["Stitch count", f"{st.get('machine_stitch_count', st['stitch_count']):,} (SE600 count; {st['stitch_count']:,} needle stitches)"],
         ["Thread colors", f"{len(st['threads'])} ({st['color_changes']} color changes)"],
         ["Jumps", f"{st['jump_count']} (SE600 has no auto trimmer; trim long jumps by hand)"],
         ["Estimated run time", f"{st['time_estimate_min']} min"],
