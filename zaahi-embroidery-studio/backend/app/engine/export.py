@@ -52,7 +52,13 @@ def origin_top_left(pat):
 
 def write_pes(pat, profile=SE600) -> bytes:
     max_units = int(profile["max_stitch_mm"] * 10)
-    pat = pat.copy()
+    # Deep copy: pyembroidery's copy() shares the stitch records, so moving
+    # the copy would also move the caller's (centered) preview pattern.
+    src = pat
+    pat = pe.EmbPattern()
+    pat.stitches = [list(s) for s in src.stitches]
+    pat.threadlist = src.threadlist[:]
+    pat.extras.update(src.extras)
     origin_top_left(pat)
     with tempfile.TemporaryDirectory(prefix="zes_pes_") as td:
         path = os.path.join(td, "design.pes")
