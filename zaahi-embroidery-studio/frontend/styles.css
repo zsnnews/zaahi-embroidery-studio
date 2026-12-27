@@ -175,6 +175,19 @@ input[type=range].zes-range::-moz-range-thumb { width: 13px; height: 13px; borde
 .zes-seqlist .zes-sw { width: 16px; height: 16px; border-radius: 4px; }
 .zes-seqlist small { color: var(--dim); }
 
+.zes-verify { margin-top: 10px; border-radius: var(--r-sm); padding: 10px 12px; border: 1px solid var(--line-2); background: var(--panel-2); }
+.zes-verify.ok { border-color: rgba(69,196,134,.45); }
+.zes-verify.bad { border-color: rgba(239,91,91,.55); }
+.zes-verify-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px; }
+.zes-verify-head span { font-weight: 700; letter-spacing: .06em; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+.zes-verify.ok .zes-verify-head span { background: rgba(69,196,134,.18); color: #8be2b6; }
+.zes-verify.bad .zes-verify-head span { background: rgba(239,91,91,.18); color: #ff9c9c; }
+.zes-verify table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.zes-verify th { text-align: right; color: var(--dim); font-weight: 500; padding: 2px 0; }
+.zes-verify td { text-align: right; padding: 2px 0; }
+.zes-verify td:first-child, .zes-verify th:first-child { text-align: left; color: var(--muted); }
+.zes-verify small { display: block; color: var(--dim); font-size: 11px; margin-top: 6px; line-height: 1.4; }
+
 /* ---------- overlays ---------- */
 .zes-busy { position: absolute; inset: 0; z-index: 20; display: none; place-items: center; background: rgba(10,11,13,.72); backdrop-filter: blur(3px); }
 .zes-busy.on { display: grid; }
